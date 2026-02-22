@@ -1,0 +1,502 @@
+{
+  "name": "Loan Prescreening",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "loan-application",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -768,
+        128
+      ],
+      "id": "6c872bad-037b-4535-86f4-839cb87843b4",
+      "name": "Loan Application Webhook",
+      "webhookId": "7e3d8abe-73c7-4dda-8df0-774afe6d4b61"
+    },
+    {
+      "parameters": {
+        "operation": "pdf",
+        "binaryPropertyName": "incomeProof",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.1,
+      "position": [
+        -528,
+        16
+      ],
+      "id": "d36b1c9c-d5a3-4c63-be8b-0107aa7f7135",
+      "name": "Extract from File"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.groq.com/openai/v1/chat/completions",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "model",
+              "value": "llama-3.1-8b-instant"
+            },
+            {
+              "name": "messages",
+              "value": "={{[\n  {\n    role: \"system\",\n    content: \"You are a financial document parser for a bank loan pre-screening system. Extract the following fields from the document: 1) salary as a monthly number only (no currency symbols, no commas), 2) company name as plain text, 3) employment tenure in months (if years are given, convert to months). Respond with STRICTLY valid JSON only. Do not include explanations. Do not include markdown. Do not include code blocks. Output format must be exactly: {\\\"salary\\\":number,\\\"company\\\":\\\"text\\\",\\\"tenure_months\\\":number}\"\n  },\n  {\n    role: \"user\",\n    content: $json.text\n  }\n]}}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        -496,
+        320
+      ],
+      "id": "13aaa643-aed8-4487-b10b-b5b6101cfd89",
+      "name": "HTTP Request"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "e0b0d51d-6f38-4dce-999b-9dd3e3f93e78",
+              "name": "=aiData",
+              "value": "={{(() => {\n  try {\n    let raw = $json.choices[0].message.content;\n\n    const parsed = JSON.parse(raw);\n\n    return {\n      salary: parsed.salary || 0,\n      company: parsed.company || \"Unknown\",\n      tenure_months: parsed.tenure_months ?? 0\n    };\n\n  } catch (error) {\n    return {\n      salary: 0,\n      company: \"Unknown\",\n      tenure_months: 0,\n      error: \"AI output not valid JSON\"\n    };\n  }\n})()}}",
+              "type": "object"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -272,
+        128
+      ],
+      "id": "07f18f0f-dad0-4976-8c65-48f90ece9832",
+      "name": "Parse AI Output"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "5bfeb5c3-065c-42ec-b675-d1fa8483b81b",
+              "leftValue": "={{$json.aiData.salary}}",
+              "rightValue": 3000,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            },
+            {
+              "id": "2dea5dc3-bc0e-4c16-8799-1f959a9b7f86",
+              "leftValue": "={{$json.aiData.tenure_months}}",
+              "rightValue": 13,
+              "operator": {
+                "type": "number",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        -32,
+        128
+      ],
+      "id": "dd263fde-77a8-4c30-a1af-7f1dd2c0dc90",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1LV7gwFQ0LKJZwG1iil2eOnYib54HR5kuHNQxhhqtOEU",
+          "mode": "list",
+          "cachedResultName": "Loan Dummy",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1LV7gwFQ0LKJZwG1iil2eOnYib54HR5kuHNQxhhqtOEU/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1LV7gwFQ0LKJZwG1iil2eOnYib54HR5kuHNQxhhqtOEU/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Salary": "={{ $json.aiData.salary }}",
+            "Company": "={{ $json.aiData.company }}",
+            "Tenure": "={{ $json.aiData.tenure_months }}",
+            "Name": "={{ $('Loan Application Webhook').item.json.body.name }}",
+            "Email": "={{ $('Loan Application Webhook').item.json.body.email }}",
+            "Status": "Rejected"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Name",
+              "displayName": "Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Email",
+              "displayName": "Email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Salary",
+              "displayName": "Salary",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Company",
+              "displayName": "Company",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Tenure",
+              "displayName": "Tenure",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "aiData",
+              "displayName": "aiData",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        192,
+        288
+      ],
+      "id": "411e6cde-da62-487c-a3f2-bc3ad6377669",
+      "name": "Append row in sheet",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "F87VVKZyp7Dts1L9",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1LV7gwFQ0LKJZwG1iil2eOnYib54HR5kuHNQxhhqtOEU",
+          "mode": "list",
+          "cachedResultName": "Loan Dummy",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1LV7gwFQ0LKJZwG1iil2eOnYib54HR5kuHNQxhhqtOEU/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1LV7gwFQ0LKJZwG1iil2eOnYib54HR5kuHNQxhhqtOEU/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Name": "={{ $('Loan Application Webhook').item.json.body.name }}",
+            "Email": "={{ $('Loan Application Webhook').item.json.body.email }}",
+            "Salary": "={{ $json.aiData.salary }}",
+            "Company": "={{ $json.aiData.company }}",
+            "Tenure": "={{ $json.aiData.tenure_months }}",
+            "Status": "Approved"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Name",
+              "displayName": "Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Email",
+              "displayName": "Email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Salary",
+              "displayName": "Salary",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Company",
+              "displayName": "Company",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Tenure",
+              "displayName": "Tenure",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        192,
+        0
+      ],
+      "id": "592640a0-8522-4e81-a903-eec98d04dbdb",
+      "name": "Append row in sheet1",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "F87VVKZyp7Dts1L9",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "shahithyanatarajan@gmail.com",
+        "subject": "Loan Application Update",
+        "message": "=<h2>Loan Pre-Approval Confirmation</h2>\n\n<p>Dear {{ $json.Name }} ,</p>\n\n<p>Congratulations! 🎉</p>\n\n<p>Your loan application has been <strong>pre-approved</strong> based on the submitted income document.</p>\n\n<p><strong>Extracted Details:</strong></p>\n<ul>\n  <li>Salary: $  {{ $json.Salary }} </li>\n  <li>Company:{{ $json.Company }} </li>\n  <li>Employment Tenure: {{ $json.Tenure }}months</li>\n</ul>\n\n<p>Our team will contact you shortly for final documentation.</p>\n\n<p>Regards,<br>\nAI Loan Processing System</p>",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        608,
+        0
+      ],
+      "id": "5e61e1c1-24df-4e0c-8aa4-b5da9ea6d5dc",
+      "name": "Send a message",
+      "webhookId": "d69ae8b4-9ac4-4b5a-beef-ec1f370e0164",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "tJ2yraRxawNxbuNW",
+          "name": "Shah_n_mail"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "shahithyanatarajan@gmail.com",
+        "subject": "Loan Application Update",
+        "message": "=<h2>Loan Application Status</h2>  <p>Dear {{ $json.Name }},</p>  <p>Thank you for your application.</p>  <p>After reviewing your submitted income document, your application does not currently meet our eligibility criteria.</p>  <p><strong>Extracted Details:</strong></p> <ul>   <li>Salary: $ {{ $json.Salary }}  </li>   <li>Company: {{ $json.Company }} </li>   <li>Employment Tenure: {{ $json.Tenure }} months</li> </ul>  <p>You may reapply after improving eligibility conditions.</p>  <p>Regards,<br> AI Loan Processing System</p>",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        624,
+        288
+      ],
+      "id": "427cf536-6183-4b0b-a671-8f974d150e2c",
+      "name": "Send a message1",
+      "webhookId": "c0bc34fa-4ca1-4437-9efb-723e0a70527d",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "tJ2yraRxawNxbuNW",
+          "name": "Shah_n_mail"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Loan Application Webhook": {
+      "main": [
+        [
+          {
+            "node": "Extract from File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract from File": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request": {
+      "main": [
+        [
+          {
+            "node": "Parse AI Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse AI Output": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Append row in sheet1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Append row in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append row in sheet1": {
+      "main": [
+        [
+          {
+            "node": "Send a message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append row in sheet": {
+      "main": [
+        [
+          {
+            "node": "Send a message1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "bfaab7f7-2cbe-40d0-8d15-58af789222a5",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "86af4ecd35d447f2eb08a041d4c66eb5ec7ceeb3a04b772a5e7261a7560b49ae"
+  },
+  "id": "H846xsCcs9dL4lCQ",
+  "tags": []
+}
